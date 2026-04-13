@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>TradingPro - Business Platform</title>
+
+<!-- Firebase -->
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js"></script>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+body { margin:0; font-family:Arial; background:#0f172a; color:#fff; display:flex; }
+
+.sidebar { width:250px; background:#020617; height:100vh; padding:20px; }
+.sidebar h2 { color:#38bdf8; }
+.sidebar a { display:block; margin:15px 0; cursor:pointer; }
+
+.main { flex:1; padding:20px; }
+
+.card { background:#1e293b; padding:20px; border-radius:12px; margin-bottom:20px; }
+.grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr)); gap:20px; }
+
+input { width:100%; padding:10px; margin:10px 0; border-radius:6px; border:none; }
+button { padding:10px; background:#38bdf8; border:none; border-radius:6px; cursor:pointer; }
+
+.login { position:absolute; top:0; left:0; width:100%; height:100%; display:flex; justify-content:center; align-items:center; background:#020617; }
+
+</style>
+</head>
+<body>
+
+<div id="loginPage" class="login">
+  <div class="card">
+    <h2>Login / Signup</h2>
+    <input id="email" placeholder="Email" />
+    <input id="password" type="password" placeholder="Password" />
+    <button onclick="signup()">Signup</button>
+    <button onclick="login()">Login</button>
+  </div>
+</div>
+
+<div class="sidebar" style="display:none" id="app">
+  <h2>TradingPro</h2>
+  <a onclick="showPage('dashboard')">Dashboard</a>
+  <a onclick="showPage('journal')">Journal</a>
+  <a onclick="showPage('courses')">Courses</a>
+  <a onclick="logout()">Logout</a>
+</div>
+
+<div class="main" id="main" style="display:none">
+
+<div id="dashboard">
+  <h1>Dashboard</h1>
+  <div class="grid">
+    <div class="card">Trades: <span id="totalTrades">0</span></div>
+    <div class="card">PnL: ₹ <span id="pnl">0</span></div>
+  </div>
+  <div class="card"><canvas id="chart"></canvas></div>
+</div>
+
+<div id="journal" style="display:none">
+  <h1>Trading Journal</h1>
+  <input id="stock" placeholder="Stock" />
+  <input id="profit" type="number" placeholder="PnL" />
+  <button onclick="addTrade()">Add Trade</button>
+  <div id="tradeList"></div>
+</div>
+
+<div id="courses" style="display:none">
+  <h1>Premium Courses</h1>
+  <div class="card">Price Action Pro - ₹999</div>
+  <div class="card">Intraday Mastery - ₹1499</div>
+</div>
+
+</div>
+
+<script>
+
+// 🔥 Replace with your Firebase config
+const firebaseConfig = {
+  apiKey: "YOUR_KEY",
+  authDomain: "YOUR_DOMAIN",
+  projectId: "YOUR_ID"
+};
+
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+const db = firebase.firestore();
+
+let user;
+let trades = [];
+
+function signup(){
+  auth.createUserWithEmailAndPassword(email.value, password.value);
+}
+
+function login(){
+  auth.signInWithEmailAndPassword(email.value, password.value);
+}
+
+function logout(){ auth.signOut(); }
+
+auth.onAuthStateChanged(u=>{
+  if(u){
+    user = u;
+    loginPage.style.display='none';
+    app.style.display='block';
+    main.style.display='block';
+    loadTrades();
+  } else {
+    loginPage.style.display='flex';
+    app.style.display='none';
+    main.style.display='none';
+  }
+});
+
+function addTrade(){
+  db.collection('trades').add({
+    user:user.uid,
+    stock:stock.value,
+    profit:Number(profit.value)
+  });
+}
+
+function loadTrades(){
+  db.collection('trades').where('user','==',user.uid)
+  .onSnapshot(snap=>{
+    trades=[];
+    snap.forEach(doc=>trades.push(doc.data()));
+    updateUI();
+  });
+}
+
+function updateUI(){
+  totalTrades.innerText = trades.length;
+  let pnl = trades.reduce((a,b)=>a+b.profit,0);
+  pnlEl = document.getElementById('pnl');
+  pnlEl.innerText = pnl;
+
+  let html='';
+  trades.forEach(t=>{
+    html += `<div class='card'>${t.stock} ₹${t.profit}</div>`;
+  });
+  tradeList.innerHTML = html;
+
+  drawChart();
+}
+
+let chart;
+function drawChart(){
+  let ctx = document.getElementById('chart');
+  let data = trades.map(t=>t.profit);
+
+  if(chart) chart.destroy();
+
+  chart = new Chart(ctx, {
+    type:'line',
+    data:{
+      labels:data.map((_,i)=>i+1),
+      datasets:[{data:data}]
+    }
+  });
+}
+
+function showPage(p){
+  dashboard.style.display='none';
+  journal.style.display='none';
+  courses.style.display='none';
+  document.getElementById(p).style.display='block';
+}
+
+</script>
+
+</body>
+</html>
